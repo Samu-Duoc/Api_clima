@@ -81,3 +81,26 @@ class RecepcionRobot(BaseModel):
     data: DatosExterno | None = None
     clima: list[ClimaExterno | dict[str, Any]] | None = None
     sismos: list[SismoExterno | dict[str, Any]] | None = None
+
+class EjecucionResumenItem(BaseModel):
+    id: int
+    clave_ejecucion: str | None = None
+    origen: str | None = None
+    computador: str | None = None
+    fecha_inicio: datetime
+    fecha_fin: datetime | None = None
+    estado: str
+    mensaje: str | None = None
+    estaciones_procesadas: int | None = None
+    alertas_detectadas: int | None = None
+    semaforo_global: str | None = None
+    duracion_segundos: int | None = None
+
+
+class EjecucionesResumenOutput(BaseModel):
+    total: int
+    exitosas: int
+    fallidas: int
+    alertas_detectadas: int
+    ultimo_equipo: str | None = None
+    ultima_ejecucion: EjecucionResumenItem | None = None

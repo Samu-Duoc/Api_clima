@@ -77,28 +77,6 @@ class RegistroSismo(Base):
     )
 
 
-class UmbralClima(Base):
-    __tablename__ = "umbrales_clima"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    parametro: Mapped[str] = mapped_column(
-        String(100),
-        nullable=False,
-        unique=True,
-    )
-    valor_minimo: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
-    valor_maximo: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
-    unidad: Mapped[str] = mapped_column(String(30), nullable=False)
-    nivel: Mapped[str] = mapped_column(String(50), nullable=False)
-    fecha_actualizacion: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=utc_now,
-        onupdate=utc_now,
-        index=True,
-    )
-
-
 class EjecucionRobot(Base):
     __tablename__ = "ejecuciones_robot"
 
@@ -130,52 +108,3 @@ class EjecucionRobot(Base):
     )
 
 
-class TrabajoRobot(Base):
-    __tablename__ = "trabajos_robot"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    clave_solicitud: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
-    tipo: Mapped[str] = mapped_column(String(50), nullable=False, default="CARGAR_NUEVO_TOKEN")
-    robot: Mapped[str] = mapped_column(String(100), nullable=False, default="Clima")
-    origen: Mapped[str] = mapped_column(String(50), nullable=False, default="dashboard")
-    estado: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDIENTE", index=True)
-    agente_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
-    intentos: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    intentos_maximos: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
-    mensaje: Mapped[str | None] = mapped_column(Text, nullable=True)
-    fecha_creacion: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
-    fecha_reclamado: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    fecha_expiracion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    fecha_inicio: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    fecha_finalizacion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    etapa_actual: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    etapa_fallida: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    etapas_completadas: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-
-class EstadoSupervisor(Base):
-    __tablename__ = "estado_supervisor"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    agente_id: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
-    estado: Mapped[str] = mapped_column(String(50), nullable=False, default="DESCONECTADO")
-    detalle: Mapped[str | None] = mapped_column(Text, nullable=True)
-    ultimo_heartbeat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    trabajo_actual_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    fecha_actualizacion: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=utc_now,
-        onupdate=utc_now,
-    )
-
-
-class EventoSupervisor(Base):
-    __tablename__ = "eventos_supervisor"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    agente_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
-    trabajo_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    evento: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
-    detalle: Mapped[str | None] = mapped_column(Text, nullable=True)
-    fecha_evento: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

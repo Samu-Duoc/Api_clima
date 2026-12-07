@@ -120,9 +120,6 @@ def create_tables():
         "ON registros_sismos (id_externo) WHERE id_externo IS NOT NULL",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_ejecuciones_robot_clave "
         "ON ejecuciones_robot (clave_ejecucion) WHERE clave_ejecucion IS NOT NULL",
-        "ALTER TABLE trabajos_robot ADD COLUMN IF NOT EXISTS etapa_actual VARCHAR(100)",
-        "ALTER TABLE trabajos_robot ADD COLUMN IF NOT EXISTS etapa_fallida VARCHAR(100)",
-        "ALTER TABLE trabajos_robot ADD COLUMN IF NOT EXISTS etapas_completadas TEXT",
     )
     with engine.begin() as connection:
         for statement in migraciones:
