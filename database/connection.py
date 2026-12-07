@@ -17,34 +17,42 @@ if not DATABASE_URL:
     }
     missing = [name for name, value in pg_values.items() if not value]
     if missing:
-        raise ValueError(
-            "Faltan variables de PostgreSQL en el archivo .env: "
-            + ", ".join(missing)
+        # Sin configuraci?n de BD: permitir arranque local seguro (p. ej. /docs/OpenAPI)
+        # sin conectar ni modificar esquema. Las operaciones que requieran BD fallar?n
+        # expl?citamente al usarse.
+        DATABASE_URL = None
+    else:
+        DATABASE_URL = URL.create(
+            "postgresql+psycopg",
+            username=pg_values["PGUSER"],
+            password=pg_values["PGPASSWORD"],
+            host=pg_values["PGHOST"],
+            port=int(pg_values["PGPORT"]),
+            database=pg_values["PGDATABASE"],
+            query={
+                "sslmode": os.getenv("PGSSLMODE", "require"),
+                "channel_binding": "require",
+            },
         )
 
-    DATABASE_URL = URL.create(
-        "postgresql+psycopg",
-        username=pg_values["PGUSER"],
-        password=pg_values["PGPASSWORD"],
-        host=pg_values["PGHOST"],
-        port=int(pg_values["PGPORT"]),
-        database=pg_values["PGDATABASE"],
-        query={
-            "sslmode": os.getenv("PGSSLMODE", "require"),
-            "channel_binding": "require",
-        },
+# Conexi?n a PostgreSQL cuando hay configuraci?n disponible
+engine = (
+    create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True
     )
-
-# Conexión a PostgreSQL (Neon)
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True
+    if DATABASE_URL
+    else None
 )
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
+SessionLocal = (
+    sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=engine
+    )
+    if engine
+    else None
 )
 
 Base = declarative_base()
@@ -52,6 +60,10 @@ Base = declarative_base()
 
 # Dependencia para utilizar sesiones en los endpoints
 def get_db():
+    if SessionLocal is None:
+        raise RuntimeError(
+            "Base de datos no configurada. Defina DATABASE_URL o variables PG* para habilitar operaciones de BD."
+        )
     db = SessionLocal()
     try:
         yield db
@@ -61,12 +73,20 @@ def get_db():
 
 # Prueba de conexión
 def test_connection():
+    if engine is None:
+        raise RuntimeError(
+            "Base de datos no configurada. Defina DATABASE_URL o variables PG* para habilitar operaciones de BD."
+        )
     with engine.connect() as connection:
         result = connection.execute(text("SELECT version()"))
         return result.scalar()
 
 
 def create_tables():
+    if engine is None:
+        raise RuntimeError(
+            "Base de datos no configurada. Defina DATABASE_URL o variables PG* para habilitar operaciones de BD."
+        )
     Base.metadata.create_all(bind=engine)
     migraciones = (
         "ALTER TABLE registros_clima ADD COLUMN IF NOT EXISTS clave_unica VARCHAR(64)",

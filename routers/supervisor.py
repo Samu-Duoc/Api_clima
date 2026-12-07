@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,7 +38,7 @@ def verificar_agente(
         supplied = authorization[7:].strip()
     if not supplied or not hmac.compare_digest(supplied, configured):
         raise HTTPException(status_code=401, detail="Credencial del agente inválida")
-    return configured
+    return "authenticated"
 
 
 class SolicitudTrabajo(BaseModel):
@@ -236,6 +236,27 @@ def eventos_supervisor_dashboard(
             }
             for evento in eventos
         ],
+    }
+
+
+@router.get("/trabajos")
+def listar_trabajos(
+    limite: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    total = db.scalar(select(func.count()).select_from(TrabajoRobot)) or 0
+    trabajos = db.scalars(
+        select(TrabajoRobot)
+        .order_by(TrabajoRobot.fecha_creacion.desc(), TrabajoRobot.id.desc())
+        .offset(offset)
+        .limit(limite)
+    ).all()
+    return {
+        "total": total,
+        "limite": limite,
+        "offset": offset,
+        "datos": [serializar_trabajo_supervisor(trabajo) for trabajo in trabajos],
     }
 
 

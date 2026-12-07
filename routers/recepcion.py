@@ -414,10 +414,13 @@ def recibir_datos_robot(
     except HTTPException:
         db.rollback()
         raise
-    except SQLAlchemyError:
+    except SQLAlchemyError as error:
         db.rollback()
-        logger.exception("ERROR REAL AL GUARDAR EN POSTGRESQL")
+        logger.error(
+            "RocketBot receipt persistence failed (error_type=%s)",
+            type(error).__name__,
+        )
         raise HTTPException(
             status_code=503,
             detail="No fue posible almacenar los datos en PostgreSQL",
-        )
+        ) from None

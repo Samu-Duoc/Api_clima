@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database.connection import get_db
@@ -14,10 +14,9 @@ router = APIRouter(prefix="/api", tags=["Ejecuciones Robot"])
 def serializar_ejecucion(ejecucion: EjecucionRobot) -> dict:
     duracion_segundos = None
     if ejecucion.fecha_fin:
-        duracion_segundos = max(
-            0,
-            int((ejecucion.fecha_fin - ejecucion.fecha_inicio).total_seconds()),
-        )
+        duracion = (ejecucion.fecha_fin - ejecucion.fecha_inicio).total_seconds()
+        if duracion >= 0:
+            duracion_segundos = int(duracion)
 
     return {
         "id": ejecucion.id,
@@ -45,25 +44,35 @@ def consultar_ejecuciones(
     estado: Optional[str],
     busqueda: Optional[str],
     limite: int,
-) -> list[EjecucionRobot]:
-    consulta = select(EjecucionRobot)
+    offset: int = 0,
+) -> tuple[int, list[EjecucionRobot]]:
+    filtros = []
 
     if fecha_desde:
-        consulta = consulta.where(EjecucionRobot.fecha_inicio >= fecha_desde)
+        filtros.append(EjecucionRobot.fecha_inicio >= fecha_desde)
     if fecha_hasta:
-        consulta = consulta.where(EjecucionRobot.fecha_inicio <= fecha_hasta)
+        filtros.append(EjecucionRobot.fecha_inicio <= fecha_hasta)
     if estado:
-        consulta = consulta.where(EjecucionRobot.estado.ilike(f"%{estado}%"))
+        filtros.append(EjecucionRobot.estado.ilike(f"%{estado}%"))
     if busqueda:
         patron = f"%{busqueda}%"
-        consulta = consulta.where(
+        filtros.append(
             EjecucionRobot.clave_ejecucion.ilike(patron)
             | EjecucionRobot.mensaje.ilike(patron)
             | EjecucionRobot.computador.ilike(patron)
         )
 
-    consulta = consulta.order_by(EjecucionRobot.fecha_inicio.desc()).limit(limite)
-    return list(db.scalars(consulta).all())
+    total = db.scalar(
+        select(func.count()).select_from(EjecucionRobot).where(*filtros)
+    ) or 0
+    consulta = (
+        select(EjecucionRobot)
+        .where(*filtros)
+        .order_by(EjecucionRobot.fecha_inicio.desc(), EjecucionRobot.id.desc())
+        .offset(offset)
+        .limit(limite)
+    )
+    return total, list(db.scalars(consulta).all())
 
 
 @router.get("/ejecuciones")
@@ -73,12 +82,18 @@ def listar_ejecuciones(
     estado: Optional[str] = None,
     busqueda: Optional[str] = None,
     limite: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
-    registros = consultar_ejecuciones(
-        db, fecha_desde, fecha_hasta, estado, busqueda, limite
+    total, registros = consultar_ejecuciones(
+        db, fecha_desde, fecha_hasta, estado, busqueda, limite, offset
     )
-    return {"total": len(registros), "datos": [serializar_ejecucion(r) for r in registros]}
+    return {
+        "total": total,
+        "limite": limite,
+        "offset": offset,
+        "datos": [serializar_ejecucion(r) for r in registros],
+    }
 
 
 @router.get("/logs")
@@ -88,9 +103,15 @@ def listar_logs(
     estado: Optional[str] = None,
     busqueda: Optional[str] = None,
     limite: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
-    registros = consultar_ejecuciones(
-        db, fecha_desde, fecha_hasta, estado, busqueda, limite
+    total, registros = consultar_ejecuciones(
+        db, fecha_desde, fecha_hasta, estado, busqueda, limite, offset
     )
-    return {"total": len(registros), "datos": [serializar_ejecucion(r) for r in registros]}
+    return {
+        "total": total,
+        "limite": limite,
+        "offset": offset,
+        "datos": [serializar_ejecucion(r) for r in registros],
+    }

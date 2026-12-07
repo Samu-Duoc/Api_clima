@@ -1,32 +1,44 @@
 
-from contextlib import asynccontextmanager
-
 import os
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from database import models as database_models
-from database.connection import create_tables, test_connection
+from database.connection import test_connection
 from routers.clima import router as clima_router
 from routers.sismos import router as sismos_router
 from routers.recepcion import router as recepcion_router
 from routers.ejecuciones import router as ejecuciones_router
 from routers.supervisor import router as supervisor_router
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    create_tables()
-    yield
+from routers.monitor_robot import router as monitor_robot_router
 
 
 app = FastAPI(
     title="API Clima RPA",
     description="API de consulta y gestión de información climática",
     version="1.0.0",
-    lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation_error(request, exc):
+    if not request.url.path.startswith("/api/monitor-robot/v1/"):
+        return await request_validation_exception_handler(request, exc)
+
+    safe_errors = [
+        {
+            key: value
+            for key, value in error.items()
+            if key not in {"input", "ctx"}
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": safe_errors})
+
 
 dashboard_origins = [
     "http://localhost:3000",
@@ -60,6 +72,7 @@ app.include_router(sismos_router)
 app.include_router(recepcion_router)
 app.include_router(ejecuciones_router)
 app.include_router(supervisor_router)
+app.include_router(monitor_robot_router)
 
 @app.get("/")
 def inicio():
