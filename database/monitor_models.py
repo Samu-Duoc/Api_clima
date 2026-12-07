@@ -92,6 +92,38 @@ class MonitorDeviceCredential(MonitorBase):
     )
 
 
+class MonitorDeviceEnrollment(MonitorBase):
+    __tablename__ = "monitor_device_enrollments"
+
+    enrollment_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid4
+    )
+    device_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("monitor_devices.device_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    consumed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        Index(
+            "ix_monitor_device_enrollments_device_expiry",
+            "device_id",
+            "expires_at",
+        ),
+    )
+
+
 class MonitorMetricSample(MonitorBase):
     __tablename__ = "monitor_metric_samples"
 

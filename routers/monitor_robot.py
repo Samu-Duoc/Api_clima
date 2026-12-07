@@ -22,6 +22,8 @@ from sqlalchemy.orm import Session
 
 from database.connection import get_db
 from routers.monitor_schemas import (
+    DeviceEnrollmentInput,
+    DeviceEnrollmentOutput,
     DeviceOutput,
     DevicePage,
     HeartbeatInput,
@@ -50,6 +52,7 @@ from services.monitor_robot import (
     list_stability_tests,
     record_heartbeat,
 )
+from services.monitor_enrollment import redeem_device_enrollment
 
 
 router = APIRouter(prefix="/api/monitor-robot/v1", tags=["Monitor Robot v1"])
@@ -112,6 +115,29 @@ def _is_local_test_request(request: Request) -> bool:
 @router.get("/summary", response_model=MonitorPublicSummaryOutput)
 def public_summary(db: DbSession) -> MonitorPublicSummaryOutput:
     return _database_call(lambda: get_public_summary(db))
+
+
+@router.post(
+    "/enroll",
+    response_model=DeviceEnrollmentOutput,
+    status_code=status.HTTP_201_CREATED,
+)
+def enroll_device(
+    payload: DeviceEnrollmentInput,
+    db: DbSession,
+) -> DeviceEnrollmentOutput:
+    def operation() -> DeviceEnrollmentOutput:
+        device_token = redeem_device_enrollment(
+            db,
+            payload.device_id,
+            payload.enrollment_code.get_secret_value(),
+        )
+        return DeviceEnrollmentOutput(
+            device_id=payload.device_id,
+            device_token=device_token,
+        )
+
+    return _database_call(operation)
 
 
 @router.post("/heartbeat", response_model=HeartbeatOutput)

@@ -28,6 +28,7 @@ from database.monitor_models import (
     MonitorBase,
     MonitorDevice,
     MonitorDeviceCredential,
+    MonitorDeviceEnrollment,
     MonitorIncident,
     MonitorMetricSample,
     MonitorStabilityTest,
@@ -40,21 +41,30 @@ from routers.monitor_robot import (
     device as get_device_endpoint,
     devices,
     device_metrics,
+    enroll_device,
     heartbeat,
 )
-from routers.monitor_schemas import HeartbeatInput, IncidentInput, StabilityTestInput
+from routers.monitor_schemas import (
+    DeviceEnrollmentInput,
+    HeartbeatInput,
+    IncidentInput,
+    StabilityTestInput,
+)
 from services.monitor_admin import (
+    issue_device_enrollment,
     provision_device,
     provision_user,
     rotate_device_credential,
 )
-from services.monitor_auth import require_device_credential
+from services.monitor_auth import hash_token, require_device_credential
+from services.monitor_enrollment import redeem_device_enrollment
 from services.monitor_robot import connection_status
 
 
 MONITOR_TABLES = [
     MonitorDevice.__table__,
     MonitorDeviceCredential.__table__,
+    MonitorDeviceEnrollment.__table__,
     MonitorUserCredential.__table__,
     MonitorMetricSample.__table__,
     MonitorIncident.__table__,
@@ -189,6 +199,60 @@ class MonitorRobotTests(unittest.TestCase):
                 "unknown-device-token-" + "x" * 32,
                 "monitor:heartbeat:write",
             )
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_device_enrollment_is_scoped_single_use_and_rotates_credential(self):
+        device_id = uuid4()
+        enrollment_code = issue_device_enrollment(
+            self.db,
+            device_id,
+            "test-operator",
+        )
+
+        result = enroll_device(
+            DeviceEnrollmentInput(
+                device_id=device_id,
+                enrollment_code=enrollment_code,
+            ),
+            db=self.db,
+        )
+        self.assertEqual(result.device_id, device_id)
+        credential = self.db.scalar(
+            select(MonitorDeviceCredential).where(
+                MonitorDeviceCredential.device_id == device_id,
+                MonitorDeviceCredential.is_active.is_(True),
+            )
+        )
+        self.assertEqual(credential.key_hash, hash_token(result.device_token))
+        self.assertIn("monitor:heartbeat:write", credential.scopes)
+        self.assertIn("monitor:incidents:write", credential.scopes)
+        self.assertNotIn("monitor:tests:write", credential.scopes)
+
+        with self.assertRaises(HTTPException) as error:
+            redeem_device_enrollment(self.db, device_id, enrollment_code)
+        self.assertEqual(error.exception.status_code, 401)
+
+        replacement_code = issue_device_enrollment(
+            self.db,
+            device_id,
+            "test-operator",
+            replace_active=True,
+        )
+        redeem_device_enrollment(self.db, device_id, replacement_code)
+        self.db.refresh(credential)
+        self.assertFalse(credential.is_active)
+
+    def test_device_enrollment_code_cannot_authorize_another_device(self):
+        device_id = uuid4()
+        other_device_id = uuid4()
+        enrollment_code = issue_device_enrollment(
+            self.db,
+            device_id,
+            "test-operator",
+        )
+
+        with self.assertRaises(HTTPException) as error:
+            redeem_device_enrollment(self.db, other_device_id, enrollment_code)
         self.assertEqual(error.exception.status_code, 401)
 
     def test_heartbeat_uses_server_time_and_unknown_token_status(self):

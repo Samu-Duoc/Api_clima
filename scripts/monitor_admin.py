@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from database.connection import SessionLocal
 from services.monitor_admin import (
+    issue_device_enrollment,
     provision_device,
     provision_user,
     revoke_device_credential,
@@ -35,6 +36,15 @@ def _build_parser() -> argparse.ArgumentParser:
     command = subparsers.add_parser("revoke-device")
     command.add_argument("credential_id", type=UUID)
 
+    command = subparsers.add_parser("issue-device-enrollment")
+    command.add_argument("device_id", type=UUID)
+    command.add_argument("--expires-minutes", type=int, default=20)
+    command.add_argument(
+        "--replace-active",
+        action="store_true",
+        help="Revoke current device credentials before issuing the enrollment code",
+    )
+
     command = subparsers.add_parser("provision-user")
     command.add_argument("subject")
     command.add_argument("--scopes", nargs="+", required=True)
@@ -58,6 +68,14 @@ def main() -> int:
                 credential_id = provision_device(
                     db, args.device_id, _read_token(), actor_subject
                 )
+            elif args.command == "issue-device-enrollment":
+                enrollment_code = issue_device_enrollment(
+                    db,
+                    args.device_id,
+                    actor_subject,
+                    args.expires_minutes,
+                    args.replace_active,
+                )
             elif args.command == "rotate-device":
                 credential_id = rotate_device_credential(
                     db, args.device_id, _read_token(), actor_subject
@@ -76,6 +94,12 @@ def main() -> int:
             else:
                 revoke_user_credential(db, args.credential_id, actor_subject)
                 credential_id = args.credential_id
+        if args.command == "issue-device-enrollment":
+            print(
+                "Enrollment code (one-time, shown only now): "
+                f"{enrollment_code}"
+            )
+            return 0
         print(f"Completed: {args.command}; credential_id={credential_id}")
         return 0
     except ValueError as exc:

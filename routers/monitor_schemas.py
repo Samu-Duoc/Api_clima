@@ -2,7 +2,14 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 
 class MonitorInput(BaseModel):
@@ -40,6 +47,23 @@ class HeartbeatInput(MonitorInput):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("observed_at must include a timezone")
         return value.astimezone(timezone.utc)
+
+
+class DeviceEnrollmentInput(MonitorInput):
+    device_id: UUID
+    enrollment_code: SecretStr = Field(min_length=32, max_length=128)
+
+    @field_validator("device_id")
+    @classmethod
+    def device_id_must_be_v4(cls, value: UUID) -> UUID:
+        if value.version != 4:
+            raise ValueError("device_id must be a UUID v4")
+        return value
+
+
+class DeviceEnrollmentOutput(BaseModel):
+    device_id: UUID
+    device_token: str
 
 
 class HeartbeatOutput(BaseModel):

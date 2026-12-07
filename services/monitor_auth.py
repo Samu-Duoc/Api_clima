@@ -9,13 +9,13 @@ from sqlalchemy.orm import Session
 from database.monitor_models import MonitorDeviceCredential, MonitorUserCredential
 
 
-DEVICE_SCOPES = frozenset(
+DEVICE_WRITE_SCOPES = frozenset(
     {
         "monitor:heartbeat:write",
         "monitor:incidents:write",
-        "monitor:tests:write",
     }
 )
+DEVICE_SCOPES = DEVICE_WRITE_SCOPES | {"monitor:tests:write"}
 USER_SCOPES = frozenset(
     {
         "monitor:read",

@@ -10,6 +10,7 @@ Prefijo: `/api/monitor-robot/v1`.
 | Método | Ruta | Acceso |
 | --- | --- | --- |
 | GET | `/summary` | Pública; agregados globales, con supresión para grupos pequeños |
+| POST | `/enroll` | Código administrativo de un solo uso, ligado a `device_id`, con expiración |
 | POST | `/heartbeat` | Credencial individual de dispositivo; scope `monitor:heartbeat:write` |
 | GET | `/devices` | Credencial de usuario; scope `monitor:read` |
 | GET | `/devices/{device_id}` | Credencial de usuario; scope `monitor:identity:read` |
@@ -36,6 +37,45 @@ credencial individual. Un equipo desconocido no puede registrarse por heartbeat.
 El primer heartbeat autenticado completa su hostname, sistema operativo, versión y
 `registered_at`. La rotación revoca las credenciales anteriores antes de habilitar
 la nueva; la revocación y el aprovisionamiento generan eventos de auditoría.
+
+### Enrolamiento automático del Mini Agent
+
+Para evitar copiar una credencial permanente al computador, una persona con
+acceso administrativo a la base emite un código aleatorio de un solo uso ligado
+al UUID persistente del equipo. El servidor conserva solo su hash, invalida
+códigos anteriores sin consumir y el código expira a los 20 minutos por defecto.
+`POST /enroll` exige tanto ese código como el mismo UUID, lo consume en una
+transacción y crea/rota la credencial de dispositivo con los scopes ya existentes.
+El endpoint devuelve la credencial permanente una sola vez; conocer un `device_id`
+no permite solicitarla.
+
+El Mini Agent la canjea por HTTPS, la protege localmente con Windows DPAPI y la
+asocia al usuario de Windows, la URL de API y el `device_id`. Los heartbeats
+posteriores siguen usando `X-Monitor-Device-Token` y el mecanismo de validación
+actual. Si una credencial es revocada, el agente elimina la copia local y requiere
+un nuevo código administrativo para enrolarse otra vez. No se altera la
+autenticación de lectura del Dashboard.
+
+Antes de habilitar el endpoint en FastAPI, aplicar la migración aditiva
+`database/migrations/20261206_003_monitor_device_enrollment.sql`. Desde la carpeta
+`Api_clima`, la persona autorizada puede emitir un código para el UUID mostrado
+en `%LOCALAPPDATA%\\MeteoStream\\MiniAgent\\device_identity.json`:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.monitor_admin issue-device-enrollment <device-uuid-v4>
+```
+
+El código aparece una sola vez en la consola administrativa y debe entregarse al
+computador por un canal seguro; el Mini Agent lo solicita con entrada oculta al
+iniciar por primera vez.
+
+Para una renovación planificada mientras el agente aún está conectado, incluir
+`--replace-active`; la credencial anterior se revoca al emitir el nuevo código,
+el agente detecta HTTP 401 y solicita el código nuevo:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.monitor_admin issue-device-enrollment <device-uuid-v4> --replace-active
+```
 
 Tras aplicar y aprobar la migración, las operaciones administrativas disponibles
 son, por ejemplo:
@@ -100,6 +140,8 @@ Las tablas nuevas propuestas son:
   aprovisionamiento/registro y último heartbeat/observación/métricas.
 - `monitor_device_credentials`: hash único de clave individual, scopes, estado
   activo y fechas de creación/revocación; FK a `monitor_devices`.
+- `monitor_device_enrollments`: hash único de códigos de un solo uso, equipo
+  asociado, emisor y fechas de expiración/consumo; FK a `monitor_devices`.
 - `monitor_user_credentials`: subject de dashboard, hash único, scopes y estado;
   separado de las credenciales de equipos.
 - `monitor_incidents`: UUID de incidencia, FK a equipo, categoría, descripción,
@@ -126,6 +168,9 @@ el esquema principal; la migración aditiva
 segunda se aplicó y verificó en Neon: las siete tablas esperadas existen, la tabla
 de muestras tiene sus seis columnas, FK e índice, y no contiene muestras iniciales.
 No se hace backfill ni se modifican tablas legacy.
+La migración `20261206_003_monitor_device_enrollment.sql` añade únicamente la
+tabla de códigos de enrolamiento y su índice; requiere aplicarse antes de usar
+`POST /enroll`.
 
 ## Bloqueos de autenticación legacy
 
