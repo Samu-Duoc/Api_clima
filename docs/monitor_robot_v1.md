@@ -9,6 +9,7 @@ Prefijo: `/api/monitor-robot/v1`.
 
 | Método | Ruta | Acceso |
 | --- | --- | --- |
+| GET | `/summary` | Pública; agregados globales, con supresión para grupos pequeños |
 | POST | `/heartbeat` | Credencial individual de dispositivo; scope `monitor:heartbeat:write` |
 | GET | `/devices` | Credencial de usuario; scope `monitor:read` |
 | GET | `/devices/{device_id}` | Credencial de usuario; scope `monitor:identity:read` |
@@ -18,12 +19,17 @@ Prefijo: `/api/monitor-robot/v1`.
 | POST | `/stability-tests` | Credencial individual de dispositivo; scope `monitor:tests:write` |
 | GET | `/devices/{device_id}/stability-tests` | Credencial de usuario; scope `monitor:read` |
 
-El agente usa `X-Monitor-Device-Token`; el dashboard usa
-`X-Monitor-User-Token`. Son credenciales distintas y se guardan como hashes SHA-256;
-la API no devuelve ni registra los secretos. Los valores entregados al aprovisionar
-deben ser aleatorios y de alta entropía (mínimo 32 caracteres). El comando
-`python -m scripts.monitor_admin` solicita los secretos con entrada oculta y registra
-el usuario local que ejecuta la operación en la auditoría.
+El agente usa `X-Monitor-Device-Token`. La ruta pública `/summary` devuelve conteos
+globales de equipos por estado, promedios globales de CPU/RAM y conteos agregados
+de ejecuciones. No incluye identificadores, nombres, timestamps ni registros
+individuales. Los conteos se suprimen cuando hay menos de cinco equipos
+provisionados, y cada promedio se suprime cuando tiene menos de cinco valores
+disponibles. Las rutas de lectura detallada siguen requiriendo
+`X-Monitor-User-Token`; la API no devuelve ni registra los secretos. Las
+credenciales aprovisionadas deben ser aleatorias y de alta entropía (mínimo 32
+caracteres). El comando `python -m scripts.monitor_admin` solicita los secretos
+con entrada oculta y registra el usuario local que ejecuta la operación en la
+auditoría.
 
 El aprovisionamiento crea primero una fila de equipo sin datos de registro y una
 credencial individual. Un equipo desconocido no puede registrarse por heartbeat.

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from database.monitor_models import (
     MonitorMetricSample,
     MonitorStabilityTest,
 )
+from database.models import EjecucionRobot
 from routers.monitor_schemas import (
     DeviceOutput,
     HeartbeatInput,
@@ -23,11 +24,13 @@ from routers.monitor_schemas import (
     IncidentInput,
     IncidentOutput,
     MetricSampleOutput,
+    MonitorPublicSummaryOutput,
     StabilityTestInput,
     StabilityTestOutput,
 )
 
 ONLINE_WINDOW = timedelta(seconds=120)
+PUBLIC_SUMMARY_MIN_DEVICE_COUNT = 5
 
 
 def utc_now() -> datetime:
@@ -51,6 +54,83 @@ def connection_status(
         "online"
         if _as_utc(last_seen_at) >= current_time - ONLINE_WINDOW
         else "disconnected"
+    )
+
+
+def get_public_summary(db: Session) -> MonitorPublicSummaryOutput:
+    cutoff = utc_now() - ONLINE_WINDOW
+    row = db.execute(
+        select(
+            func.count(MonitorDevice.device_id).label("total_devices"),
+            func.sum(
+                case((MonitorDevice.last_seen_at >= cutoff, 1), else_=0)
+            ).label("online_devices"),
+            func.sum(
+                case((MonitorDevice.last_seen_at < cutoff, 1), else_=0)
+            ).label("disconnected_devices"),
+            func.sum(
+                case((MonitorDevice.last_seen_at.is_(None), 1), else_=0)
+            ).label("never_seen_devices"),
+            func.count(MonitorDevice.cpu_percent).label("cpu_value_count"),
+            func.avg(MonitorDevice.cpu_percent).label("average_cpu_percent"),
+            func.count(MonitorDevice.memory_percent).label("memory_value_count"),
+            func.avg(MonitorDevice.memory_percent).label("average_memory_percent"),
+        )
+    ).one()
+    total_devices = int(row.total_devices or 0)
+    if total_devices < PUBLIC_SUMMARY_MIN_DEVICE_COUNT:
+        return MonitorPublicSummaryOutput(
+            available=False,
+            total_devices=None,
+            online_devices=None,
+            disconnected_devices=None,
+            never_seen_devices=None,
+            average_cpu_percent=None,
+            average_memory_percent=None,
+            total_executions=None,
+            completed_executions=None,
+            failed_executions=None,
+        )
+
+    execution_row = db.execute(
+        select(
+            func.count(EjecucionRobot.id).label("total_executions"),
+            func.sum(
+                case(
+                    (EjecucionRobot.estado.ilike("%completada%"), 1),
+                    else_=0,
+                )
+            ).label("completed_executions"),
+            func.sum(
+                case(
+                    (EjecucionRobot.estado.ilike("%fallida%"), 1),
+                    else_=0,
+                )
+            ).label("failed_executions"),
+        )
+    ).one()
+
+    return MonitorPublicSummaryOutput(
+        available=True,
+        total_devices=total_devices,
+        online_devices=int(row.online_devices or 0),
+        disconnected_devices=int(row.disconnected_devices or 0),
+        never_seen_devices=int(row.never_seen_devices or 0),
+        average_cpu_percent=(
+            round(float(row.average_cpu_percent), 1)
+            if row.cpu_value_count >= PUBLIC_SUMMARY_MIN_DEVICE_COUNT
+            and row.average_cpu_percent is not None
+            else None
+        ),
+        average_memory_percent=(
+            round(float(row.average_memory_percent), 1)
+            if row.memory_value_count >= PUBLIC_SUMMARY_MIN_DEVICE_COUNT
+            and row.average_memory_percent is not None
+            else None
+        ),
+        total_executions=int(execution_row.total_executions or 0),
+        completed_executions=int(execution_row.completed_executions or 0),
+        failed_executions=int(execution_row.failed_executions or 0),
     )
 
 

@@ -74,6 +74,19 @@ class DevicePage(BaseModel):
     snapshot: datetime
 
 
+class MonitorPublicSummaryOutput(BaseModel):
+    available: bool
+    total_devices: int | None
+    online_devices: int | None
+    disconnected_devices: int | None
+    never_seen_devices: int | None
+    average_cpu_percent: float | None
+    average_memory_percent: float | None
+    total_executions: int | None
+    completed_executions: int | None
+    failed_executions: int | None
+
+
 class MetricSampleOutput(BaseModel):
     sample_id: UUID
     device_id: UUID

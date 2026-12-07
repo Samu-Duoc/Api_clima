@@ -30,6 +30,7 @@ from routers.monitor_schemas import (
     IncidentOutput,
     IncidentPage,
     MetricSamplePage,
+    MonitorPublicSummaryOutput,
     StabilityTestInput,
     StabilityTestOutput,
     StabilityTestPage,
@@ -41,6 +42,7 @@ from services.monitor_auth import (
 from services.monitor_robot import (
     create_incident,
     create_stability_test,
+    get_public_summary,
     get_device,
     list_devices,
     list_incidents,
@@ -105,6 +107,11 @@ def _is_local_test_request(request: Request) -> bool:
     except ValueError:
         return False
     return client_is_loopback and host_is_loopback
+
+
+@router.get("/summary", response_model=MonitorPublicSummaryOutput)
+def public_summary(db: DbSession) -> MonitorPublicSummaryOutput:
+    return _database_call(lambda: get_public_summary(db))
 
 
 @router.post("/heartbeat", response_model=HeartbeatOutput)
