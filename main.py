@@ -9,6 +9,7 @@ from routers.clima import router as clima_router
 from routers.sismos import router as sismos_router
 from routers.recepcion import router as recepcion_router
 from routers.ejecuciones import router as ejecuciones_router
+from routers.destinatarios_correo import router as destinatarios_correo_router
 
 
 app = FastAPI(
@@ -48,6 +49,7 @@ app.include_router(clima_router)
 app.include_router(sismos_router)
 app.include_router(recepcion_router)
 app.include_router(ejecuciones_router)
+app.include_router(destinatarios_correo_router)
 
 @app.get("/")
 def inicio():
